@@ -1,12 +1,12 @@
 /**
  * Client-side guard for document/design-file uploads. Mirrors the backend limit
  * in ComplianceAttachmentService.MAX_FILE_SIZE_BYTES — keep the two in sync.
- * Checking before the request starts means a 30+ MB file fails instantly with a
+ * Checking before the request starts means a 75+ MB file fails instantly with a
  * clear message instead of a slow upload ending in a server error.
  */
-export const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 75 * 1024 * 1024;
 
-export const MAX_UPLOAD_LABEL = "30 MB";
+export const MAX_UPLOAD_LABEL = "75 MB";
 
 const formatMb = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 

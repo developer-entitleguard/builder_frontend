@@ -123,7 +123,7 @@ export const ProjectComplianceSection = ({
       toast({ title: "No PDFs found in that folder", variant: "destructive" });
       return;
     }
-    // 30 MB per-file limit, checked before the request starts.
+    // 75 MB per-file limit, checked before the request starts.
     const { accepted, rejectedMessage } = partitionBySize(pdfs);
     if (rejectedMessage) {
       toast({ title: "File too large", description: rejectedMessage, variant: "destructive" });

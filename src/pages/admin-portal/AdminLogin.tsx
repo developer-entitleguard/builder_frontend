@@ -7,32 +7,57 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
-import { useAdminLoginMutation } from '@/store/api/admin';
+import { useAdminLoginMutation, useAdminLoginVerifyMutation } from '@/store/api/admin';
 
 const AdminLogin = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { isAdminAuthed, setSession } = useAdminAuth();
   const [adminLogin, { isLoading }] = useAdminLoginMutation();
+  const [verifyLogin, { isLoading: isVerifying }] = useAdminLoginVerifyMutation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [otp, setOtp] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
 
   if (isAdminAuthed) {
     return <Navigate to="/platform-admin/orgs" replace />;
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const fail = (description: string) => toast({ title: 'Login failed', description, variant: 'destructive' });
+
+  /** What the server said, if it said anything. */
+  const failFrom = (err: unknown) =>
+    fail((err as { data?: { message?: string } } | null)?.data?.message || 'Could not reach the server');
+
+  const handlePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       const res = await adminLogin({ email, password }).unwrap();
+      if (res.data?.codeRequired) {
+        setPassword('');
+        setOtp('');
+        setCodeSent(true);
+      } else {
+        fail(res.message || 'Invalid credentials');
+      }
+    } catch (err) {
+      failFrom(err);
+    }
+  };
+
+  const handleCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await verifyLogin({ email, otp }).unwrap();
       if (res.success && res.data?.jwt) {
         setSession(res.data);
         navigate('/platform-admin/orgs', { replace: true });
       } else {
-        toast({ title: 'Login failed', description: res.message || 'Invalid credentials', variant: 'destructive' });
+        fail(res.message || 'That code is invalid or has expired');
       }
-    } catch {
-      toast({ title: 'Login failed', description: 'Could not reach the server', variant: 'destructive' });
+    } catch (err) {
+      failFrom(err);
     }
   };
 
@@ -44,36 +69,62 @@ const AdminLogin = () => {
             <Shield className="h-10 w-10 text-primary" />
           </div>
           <CardTitle className="text-2xl">Platform Admin</CardTitle>
-          <CardDescription>Super-admin sign in</CardDescription>
+          <CardDescription>
+            {codeSent ? `Enter the 6-digit code we emailed to ${email}` : 'Super-admin sign in'}
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                autoComplete="username"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-            <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading ? 'Signing in…' : 'Sign in'}
-            </Button>
-          </form>
+          {codeSent ? (
+            <form onSubmit={handleCode} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="otp">Code</Label>
+                <Input
+                  id="otp"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                  autoFocus
+                  required
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={isVerifying || otp.length !== 6}>
+                {isVerifying ? 'Signing in…' : 'Sign in'}
+              </Button>
+              <Button type="button" variant="ghost" className="w-full" onClick={() => setCodeSent(false)}>
+                Start again
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={handlePassword} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  autoComplete="username"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="password">Password</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={isLoading}>
+                {isLoading ? 'Signing in…' : 'Sign in'}
+              </Button>
+            </form>
+          )}
         </CardContent>
       </Card>
     </div>

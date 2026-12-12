@@ -1,6 +1,14 @@
 import { createApi, fetchBaseQuery, BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query/react';
 import { getApiBaseUrl } from '@/lib/config';
+import { addRecaptchaHeader } from '@/lib/recaptcha';
 import { clearSession, getRefreshToken, refreshAccessToken } from '@/lib/auth/session';
+
+/** Endpoints the server only answers with a reCAPTCHA token, and the action each reports. */
+const RECAPTCHA_ACTIONS: Record<string, string> = {
+  unifiedSignIn: 'login',
+  requestLoginOtp: 'login_code',
+  sendVerifyMail: 'password_reset',
+};
 
 // Base query with authentication
 const baseQuery = fetchBaseQuery({
@@ -27,6 +35,8 @@ const baseQuery = fetchBaseQuery({
     //   • plain-object body  → application/json (auto-stringified)
     //   • FormData body       → multipart/form-data; boundary=… (browser-set)
     headers.set('Accept', 'application/json');
+    const action = RECAPTCHA_ACTIONS[endpoint];
+    if (action) await addRecaptchaHeader(headers, action);
     return headers;
   },
 });

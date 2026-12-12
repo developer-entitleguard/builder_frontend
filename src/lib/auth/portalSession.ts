@@ -62,6 +62,16 @@ export interface SessionEnvelope {
   data?: SessionPayload;
 }
 
+/**
+ * Reply to the right password: no session yet, the server has emailed a code to
+ * finish with.
+ */
+export interface PasswordEnvelope {
+  success: boolean;
+  message: string;
+  data?: { codeRequired?: boolean } | null;
+}
+
 /** 403 body when the person is genuine but holds no seat in this portal. */
 export interface NoSeatForPortal {
   success: false;

@@ -111,6 +111,12 @@ export interface RecipientSearchResult {
   portal: AnnouncementPortal;
 }
 
+export interface AdminPasswordResponse {
+  success: boolean;
+  message: string;
+  data: { codeRequired?: boolean } | null;
+}
+
 export interface AdminLoginResponse {
   success: boolean;
   message: string;

@@ -46,3 +46,17 @@ export async function executeRecaptcha(action: string): Promise<string | null> {
   await new Promise<void>((resolve) => grecaptcha.ready(() => resolve()));
   return grecaptcha.execute(siteKey, { action });
 }
+
+/**
+ * Adds the token the backend wants on sign-in, code and password-reset calls.
+ * If Google can't be reached (a blocker, say) the call goes out without one and
+ * the server's own message tells the person what went wrong.
+ */
+export async function addRecaptchaHeader(headers: Headers, action: string): Promise<void> {
+  try {
+    const token = await executeRecaptcha(action);
+    if (token) headers.set("X-Recaptcha-Token", token);
+  } catch (error) {
+    console.warn("reCAPTCHA unavailable:", error);
+  }
+}

@@ -1,14 +1,13 @@
 import { api } from './apiSlice';
 import type { 
   SignUpRequest, 
-  SignInRequest, 
   AuthResponse, 
   ResetPasswordRequest, 
   ResetPasswordWithTokenRequest,
   SendVerifyMailRequest,
   SetPasswordForUserRequest
 } from '@/lib/api/types.ts';
-import type { PortalKey, SessionEnvelope } from '@/lib/auth/portalSession';
+import type { PasswordEnvelope, PortalKey, SessionEnvelope } from '@/lib/auth/portalSession';
 
 export interface UnifiedSignInRequest {
   email: string;
@@ -34,28 +33,14 @@ export const authApi = api.injectEndpoints({
       invalidatesTags: ['Auth'],
     }),
 
-    // Sign in — legacy builder-only endpoint. Kept for VITE_UNIFIED_AUTH="false"
-    // (one release of rollback safety); the unified path below is the default.
-    signIn: build.mutation<AuthResponse, SignInRequest>({
-      query: (data) => ({
-        url: '/unsecure/builderlogin',
-        method: 'POST',
-        body: data,
-      }),
-      invalidatesTags: ['Auth'],
-    }),
-
-    // Unified sign-in (one set of credentials across portals). The response
-    // `data` is today's AuthTokenResponse plus additive `seat`, `org`, `seats`.
-    // 403 with `code: "NO_SEAT_FOR_PORTAL"` when the person is genuine but has
-    // no BUILDER seat.
-    unifiedSignIn: build.mutation<SessionEnvelope, UnifiedSignInRequest>({
+    // Password sign-in, step one: the right password emails a code
+    // (`data.codeRequired`) and `verifyLoginOtp` opens the session.
+    unifiedSignIn: build.mutation<PasswordEnvelope, UnifiedSignInRequest>({
       query: (data) => ({
         url: '/unsecure/auth/login',
         method: 'POST',
         body: data,
       }),
-      invalidatesTags: ['Auth'],
     }),
 
     // "Email me a code instead" — step 1: request a one-time code.
@@ -67,7 +52,9 @@ export const authApi = api.injectEndpoints({
       }),
     }),
 
-    // "Email me a code instead" — step 2: exchange the code for a session.
+    // Exchange the emailed code for a session. The response `data` is the
+    // AuthTokenResponse plus additive `seat`, `org`, `seats`; 403 with
+    // `code: "NO_SEAT_FOR_PORTAL"` when the person is genuine but has no BUILDER seat.
     verifyLoginOtp: build.mutation<SessionEnvelope, VerifyLoginOtpRequest>({
       query: (data) => ({
         url: '/unsecure/auth/verify',
@@ -144,7 +131,6 @@ export const authApi = api.injectEndpoints({
 
 export const {
   useSignUpMutation,
-  useSignInMutation,
   useUnifiedSignInMutation,
   useRequestLoginOtpMutation,
   useVerifyLoginOtpMutation,

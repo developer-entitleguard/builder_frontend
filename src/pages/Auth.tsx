@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { storeBuilderSession } from '@/lib/auth/storeSession';
 import { isNoSeatForPortal, type NoSeatForPortal, type SessionPayload } from '@/lib/auth/portalSession';
 import {
-  useSignInMutation,
   useUnifiedSignInMutation,
   useRequestLoginOtpMutation,
   useVerifyLoginOtpMutation,
@@ -16,14 +15,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useToast } from '@/hooks/use-toast';
 import { Mail, Lock, KeyRound, ExternalLink } from 'lucide-react';
 import { z } from 'zod';
-
-/**
- * Unified sign-in is the default. `VITE_UNIFIED_AUTH=false` at build time keeps
- * the legacy `/unsecure/builderlogin` call for one release of rollback safety.
- * Both paths store the session through `storeBuilderSession`, so the browser
- * ends up identical either way.
- */
-const UNIFIED_AUTH = import.meta.env.VITE_UNIFIED_AUTH !== 'false';
 
 const handleRequestAccess = () => {
   const subject = encodeURIComponent("Builder Playground Access Request");
@@ -79,12 +70,10 @@ const Auth = () => {
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   // 403 NO_SEAT_FOR_PORTAL: the person is genuine but holds no Build seat.
   const [noSeat, setNoSeat] = useState<NoSeatForPortal | null>(null);
-  const [signInMutation, { isLoading: isLegacySigningIn }] = useSignInMutation();
-  const [unifiedSignIn, { isLoading: isUnifiedSigningIn }] = useUnifiedSignInMutation();
+  const [unifiedSignIn, { isLoading: isSigningIn }] = useUnifiedSignInMutation();
   const [requestLoginOtp, { isLoading: isSendingOtp }] = useRequestLoginOtpMutation();
   const [verifyLoginOtp, { isLoading: isVerifyingOtp }] = useVerifyLoginOtpMutation();
   const [sendVerifyMailMutation, { isLoading: isSendingResetLink }] = useSendVerifyMailMutation();
-  const isSigningIn = isLegacySigningIn || isUnifiedSigningIn;
   const navigate = useNavigate();
   const { toast } = useToast();
   const [searchParams] = useSearchParams();
@@ -104,7 +93,7 @@ const Auth = () => {
   const [otpCodeSent, setOtpCodeSent] = useState(false);
 
   /**
-   * Shared tail of every successful login response (legacy, unified, OTP):
+   * Shared tail of every successful sign-in:
    * store the session exactly as the app expects and go to the dashboard.
    */
   const completeSignIn = (response: { message?: string; data?: unknown } | undefined): void => {
@@ -164,17 +153,25 @@ const Auth = () => {
     }
 
     try {
-      const response = UNIFIED_AUTH
-        ? await unifiedSignIn({
-            email: result.data.email,
-            password: result.data.password,
-            portal: 'BUILDER',
-          }).unwrap()
-        : await signInMutation({
-            email: result.data.email,
-            password: result.data.password,
-          }).unwrap();
-      completeSignIn(response);
+      const response = await unifiedSignIn({
+        email: result.data.email,
+        password: result.data.password,
+        portal: 'BUILDER',
+      }).unwrap();
+      if (!response.data?.codeRequired) {
+        toast({
+          title: "Sign in failed",
+          description: response.message || "Sign in failed. Please check your email and password.",
+          variant: "destructive"
+        });
+        return;
+      }
+      // The password was right; the emailed code finishes the sign-in.
+      setSignInData({ email: result.data.email, password: '' });
+      setOtpEmail(result.data.email);
+      setOtpCode('');
+      setOtpCodeSent(true);
+      setView('otp');
     } catch (error: unknown) {
       failSignIn(error, "Sign in failed. Please check your email and password.");
     }
@@ -477,7 +474,8 @@ const Auth = () => {
                   <div className="text-center">
                     <h3 className="text-lg font-semibold">Check your email</h3>
                     <p className="text-muted-foreground text-sm">
-                      We sent a 6-digit code to <span className="font-medium text-foreground">{otpEmail}</span>.
+                      Enter the 6-digit code we emailed to{" "}
+                      <span className="font-medium text-foreground">{otpEmail}</span> to finish signing in.
                       It expires in a few minutes.
                     </p>
                   </div>
@@ -538,7 +536,7 @@ const Auth = () => {
                       className="w-full"
                       onClick={backToSignIn}
                     >
-                      Use password instead
+                      Back to Sign In
                     </Button>
                   </form>
                 </div>
@@ -598,16 +596,14 @@ const Auth = () => {
                     >
                       Forgot your password?
                     </Button>
-                    {UNIFIED_AUTH && (
-                      <Button
-                        type="button"
-                        variant="link"
-                        className="text-sm text-muted-foreground"
-                        onClick={openOtpView}
-                      >
-                        Email me a code instead
-                      </Button>
-                    )}
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="text-sm text-muted-foreground"
+                      onClick={openOtpView}
+                    >
+                      Email me a code instead
+                    </Button>
                   </div>
                 </form>
               )}
